@@ -533,7 +533,11 @@ defmodule Phoenix.Socket do
 
   def __in__({payload, opts}, {state, socket}) do
     %{topic: topic} = message = socket.serializer.decode!(payload, opts)
-    handle_in(Map.get(state.channels, topic), message, state, socket)
+    response = handle_in(Map.get(state.channels, topic), message, state, socket)
+
+    Logger.info("Phoenix socket in, topic: #{topic}, event: #{Map.get(message, :event)}")
+
+    response
   end
 
   def __info__({:DOWN, ref, _, pid, reason}, {state, socket}) do
@@ -583,7 +587,8 @@ defmodule Phoenix.Socket do
     {:ok, state}
   end
 
-  def __terminate__(_reason, _state_socket) do
+  def __terminate__(reason, _state_socket) do
+    Logger.info("Phoenix socket terminate, reason: #{inspect(reason)}")
     :ok
   end
 
@@ -690,6 +695,7 @@ defmodule Phoenix.Socket do
          state,
          socket
        ) do
+    Logger.info("Phoenix socket in, join, topic: #{topic}")
     case socket.handler.__channel__(topic) do
       {channel, opts} ->
         case Phoenix.Channel.Server.join(socket, channel, message, opts) do
@@ -724,6 +730,8 @@ defmodule Phoenix.Socket do
   end
 
   defp handle_in({pid, _ref, status}, %{event: "phx_join", topic: topic} = message, state, socket) do
+    Logger.info("Phoenix socket in, join with pid")
+
     receive do
       {:socket_close, ^pid, _reason} -> :ok
     after
@@ -759,6 +767,9 @@ defmodule Phoenix.Socket do
 
   defp handle_in({pid, _ref, _status}, message, state, socket) do
     send(pid, message)
+
+    Logger.info("Phoenix socket in, pass to pid")
+
     {:ok, {state, socket}}
   end
 
@@ -776,10 +787,14 @@ defmodule Phoenix.Socket do
       payload: %{}
     }
 
+    Logger.info("Phoenix socket in, leave")
+
     {:reply, :ok, encode_reply(socket, reply), {state, socket}}
   end
 
   defp handle_in(nil, message, state, socket) do
+    Logger.info("Phoenix socket in, encode ignore")
+
     # This clause can happen if the server drops the channel
     # and the client sends a message meanwhile
     {:reply, :error, encode_ignore(socket, message), {state, socket}}
